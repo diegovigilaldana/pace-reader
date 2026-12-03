@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pace Reader speed lab</title>
+<style>body{font:15px/1.45 -apple-system,system-ui,sans-serif;background:#111;color:#eee;margin:0;padding:calc(env(safe-area-inset-top) + 16px) 16px 40px}
+h1{font-size:22px;margin:0 0 6px}button{font:inherit;font-size:18px;padding:12px 22px;border-radius:999px;border:0;background:#eee;color:#111;margin:10px 0}
+#res{font:600 17px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;margin:14px 0;color:#9fe39f}#log{font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:#aaa}</style></head>
+<body><h1>Voice speed lab</h1><div id="info"></div><button id="go">Run speed test</button><div id="res"></div><div id="log"></div>
+<script>
+const $ = s => document.querySelector(s), log = s => { $('#log').textContent += s + '\n'; };
+$('#info').textContent = 'isolated: ' + self.crossOriginIsolated + ' · cores: ' + navigator.hardwareConcurrency + ' · ' + (navigator.userAgent.match(/(iPhone|iPad|Mac|Windows|Android)[^;)]*/) || [''])[0] + ' ' + ((navigator.userAgent.match(/Version\/([\d.]+)/) || [])[1] || '');
+// isolation (several threads) needs this folder's own service worker; the page reloads once to use it
+if ('serviceWorker' in navigator && !self.crossOriginIsolated && !sessionStorage.getItem('labReloaded')) {
+  navigator.serviceWorker.register('sw.js', { scope: './' }).then(r => { sessionStorage.setItem('labReloaded', '1'); if (!navigator.serviceWorker.controller) setTimeout(() => location.reload(), 800); else location.reload(); }).catch(e => log('isolation not available: ' + e.message));
+}
+const RUNS = [['1.31.1', 1], ['1.31.1', 2], ['1.31.1', 4], ['1.20.1', 1]];
+function one(v, th) {
+  return new Promise(done => {
+    const w = new Worker('probe.js?v=' + v + '&th=' + th + '&n=4', { type: 'module' });
+    const stop = setTimeout(() => { w.terminate(); done('TIMEOUT ' + v + ' x' + th + ' (over 4 minutes)'); }, 240000);
+    w.onmessage = e => { if (e.data.k === 'done') { clearTimeout(stop); w.terminate(); done(e.data.s); } else log(e.data.s); };
+    w.onerror = e => { clearTimeout(stop); w.terminate(); done('FAILED ' + v + ' x' + th + ': ' + (e.message || 'worker error')); };
+  });
+}
+$('#go').onclick = async () => {
+  $('#go').disabled = true; $('#res').textContent = '';
+  for (const [v, th] of RUNS) { log('--- ' + v + ' x' + th); const r = await one(v, th); $('#res').textContent += r + '\n'; }
+  $('#res').textContent += 'done'; $('#go').disabled = false;
+};
+</script></body></html>
